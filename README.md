@@ -22,7 +22,7 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
 ## 3. Cara Menjalankan Server Secara Lokal
 1. Clone repositori ini:
    ```bash
-   git clone https://github.com/MuhammadDaffaAzakki/0071_API_PortfoBalance.git
+   git clone [https://github.com/MuhammadDaffaAzakki/0071_API_PortfoBalance.git](https://github.com/MuhammadDaffaAzakki/0071_API_PortfoBalance.git)
    ```
 2. Masuk ke direktori proyek dan pasang *dependencies*:
    ```bash
@@ -41,6 +41,7 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
 * `GET /` — Cek status server REST API
 * `POST /api/auth/register` — Registrasi akun pengguna baru (`INVESTOR` / `ADMIN`)
 * `POST /api/auth/login` — Autentikasi pengguna dan penerbitan token JWT
+* `GET /api/auth/me` — Mengambil data profil pengguna aktif (memerlukan header `Authorization: Bearer <token>`)
 
 ---
 
@@ -54,3 +55,6 @@ Berikut adalah linimasa pengembangan backend **PortfoBalance** berdasarkan riway
 ### 🗓️ Minggu 2 — Pertemuan 10 (25 November 2026)
 * **Skema Database PostgreSQL** ( `6d6d985` ): Pembuatan skrip DDL 8 tabel relasional (`users`, `asset_categories`, `master_assets`, `wallets`, `portfolio_holdings`, `transactions`, `allocation_targets`, `watchlists`) beserta data awal (*seeding*) kategori dan instrumen investasi.
 * **Koneksi Database & Autentikasi JWT** ( `167dc80` ): Konfigurasi *connection pool* PostgreSQL (`config/db.js`) serta pembuatan *endpoint* `POST /api/auth/register` (dengan *hashing* `bcryptjs`) dan `POST /api/auth/login` (penerbitan token JWT).
+
+### 🗓️ Minggu 3 — Pertemuan 11 (2 Desember 2026)
+* **Middleware Autentikasi JWT & Endpoint Profil** ( `4f568bb` ): Pembuatan *middleware* `verifyToken` (`middleware/authMiddleware.js`) untuk memvalidasi *Bearer Token* pada *request* terproteksi serta penambahan *endpoint* `GET /api/auth/me` untuk mengambil profil pengguna aktif dan mendukung integrasi sesi login aplikasi Android.
