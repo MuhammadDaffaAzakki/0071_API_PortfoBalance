@@ -110,3 +110,31 @@ exports.login = async (req, res) => {
     });
   }
 };
+
+// GET /api/auth/me
+exports.getProfile = async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT user_id, full_name, email, role, created_at FROM users WHERE user_id = $1',
+      [req.user.user_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Pengguna tidak ditemukan.'
+      });
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    return res.status(500).json({
+      status: 'error',
+      message: 'Terjadi kesalahan pada server.',
+      detail: error.message
+    });
+  }
+};
