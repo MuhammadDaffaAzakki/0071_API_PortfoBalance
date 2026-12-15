@@ -12,6 +12,14 @@ const getCategories = async (searchQuery) => {
   return await assetRepository.findAllCategories(searchQuery);
 };
 
+const getCategoryById = async (categoryId) => {
+  const category = await assetRepository.findCategoryById(categoryId);
+  if (!category) {
+    throw createHttpError(404, 'Kategori aset tidak ditemukan.');
+  }
+  return category;
+};
+
 const createCategory = async ({ categoryName, description }) => {
   const cleanName = categoryName ? String(categoryName).trim() : '';
   if (!cleanName) {
@@ -244,6 +252,7 @@ const deleteAsset = async (assetId, { userId, role }) => {
 
 module.exports = {
   getCategories,
+  getCategoryById,
   createCategory,
   updateCategory,
   deleteCategory,

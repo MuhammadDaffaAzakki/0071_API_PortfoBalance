@@ -21,6 +21,23 @@ const getCategories = async (req, res) => {
   }
 };
 
+const getCategoryById = async (req, res) => {
+  try {
+    const categoryId = parseInt(req.params.id, 10);
+    const category = await assetService.getCategoryById(categoryId);
+    return res.status(200).json({
+      status: 'success',
+      message: 'Detail kategori aset berhasil dimuat.',
+      data: category
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      status: 'error',
+      message: err.message || 'Terjadi kesalahan pada server.'
+    });
+  }
+};
+
 const createCategory = async (req, res) => {
   try {
     const { category_name, description } = req.body;
@@ -198,6 +215,7 @@ const deleteAsset = async (req, res) => {
 
 module.exports = {
   getCategories,
+  getCategoryById,
   createCategory,
   updateCategory,
   deleteCategory,

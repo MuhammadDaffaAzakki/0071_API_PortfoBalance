@@ -5,7 +5,7 @@ const pool = require('../config/db');
 const findAllCategories = async (searchQuery) => {
   if (searchQuery && searchQuery.trim() !== '') {
     const result = await pool.query(
-      `SELECT category_id, category_name, description, created_at
+      `SELECT category_id, category_name, description
        FROM asset_categories
        WHERE category_name ILIKE $1 OR description ILIKE $1
        ORDER BY category_name ASC`,
@@ -15,7 +15,7 @@ const findAllCategories = async (searchQuery) => {
   }
 
   const result = await pool.query(
-    `SELECT category_id, category_name, description, created_at
+    `SELECT category_id, category_name, description
      FROM asset_categories
      ORDER BY category_name ASC`
   );
@@ -24,7 +24,7 @@ const findAllCategories = async (searchQuery) => {
 
 const findCategoryById = async (categoryId) => {
   const result = await pool.query(
-    `SELECT category_id, category_name, description, created_at
+    `SELECT category_id, category_name, description
      FROM asset_categories
      WHERE category_id = $1`,
     [categoryId]

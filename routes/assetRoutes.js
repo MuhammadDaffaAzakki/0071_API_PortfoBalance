@@ -15,6 +15,7 @@ const requireAdminOrInvestor = (req, res, next) => {
 
 // Endpoint Kategori Aset (Semua pengguna login bisa baca; hanya ADMIN yang bisa kelola)
 router.get('/asset-categories', verifyToken, requireAdminOrInvestor, assetController.getCategories);
+router.get('/asset-categories/:id', verifyToken, requireAdminOrInvestor, assetController.getCategoryById);
 router.post('/asset-categories', verifyToken, requireAdmin, assetController.createCategory);
 router.put('/asset-categories/:id', verifyToken, requireAdmin, assetController.updateCategory);
 router.delete('/asset-categories/:id', verifyToken, requireAdmin, assetController.deleteCategory);
