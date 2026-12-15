@@ -72,10 +72,10 @@ const hasAssetsInCategory = async (categoryId) => {
 
 // ==================== MASTER ASET ====================
 
-const findAllAssets = async ({ searchQuery, categoryId, currency }) => {
-  const conditions = [];
-  const values = [];
-  let idx = 1;
+const findAllAssets = async ({ searchQuery, categoryId, currency, userId, role }) => {
+  const conditions = [role === 'ADMIN' ? 'a.created_by IS NULL' : '(a.created_by IS NULL OR a.created_by = $1)'];
+  const values = role === 'ADMIN' ? [] : [userId];
+  let idx = values.length + 1;
 
   if (searchQuery && searchQuery.trim() !== '') {
     conditions.push(`(a.ticker ILIKE $${idx} OR a.asset_name ILIKE $${idx})`);
@@ -99,6 +99,7 @@ const findAllAssets = async ({ searchQuery, categoryId, currency }) => {
 
   const result = await pool.query(
     `SELECT a.asset_id, a.category_id, c.category_name, a.ticker, a.asset_name,
+            a.created_by,
             a.currency, a.current_price, a.is_active, a.created_at, a.updated_at
      FROM master_assets a
      LEFT JOIN asset_categories c ON a.category_id = c.category_id
@@ -109,24 +110,58 @@ const findAllAssets = async ({ searchQuery, categoryId, currency }) => {
   return result.rows;
 };
 
-const findAssetById = async (assetId) => {
+const findAssetById = async (assetId, { userId, role } = {}) => {
+  const conditions = ['a.asset_id = $1'];
+  const values = [assetId];
+  if (role === 'ADMIN') {
+    conditions.push('a.created_by IS NULL');
+  } else if (role === 'INVESTOR') {
+    values.push(userId);
+    conditions.push('(a.created_by IS NULL OR a.created_by = $2)');
+  }
+
   const result = await pool.query(
     `SELECT a.asset_id, a.category_id, c.category_name, a.ticker, a.asset_name,
-            a.currency, a.current_price, a.is_active, a.created_at, a.updated_at
+            a.created_by, a.currency, a.current_price, a.is_active, a.created_at, a.updated_at
      FROM master_assets a
      LEFT JOIN asset_categories c ON a.category_id = c.category_id
-     WHERE a.asset_id = $1`,
-    [assetId]
+     WHERE ${conditions.join(' AND ')}`,
+    values
   );
   return result.rows[0] || null;
 };
 
-const createAsset = async ({ categoryId, ticker, assetName, currency, currentPrice, isActive }) => {
+const findTickerConflict = async (ticker, userId, role, excludeAssetId = null) => {
+  const values = [ticker];
+  let ownershipCondition = 'created_by IS NULL';
+  if (role === 'INVESTOR') {
+    values.push(userId);
+    ownershipCondition = `(created_by IS NULL OR created_by = $2)`;
+  }
+  let excludeCondition = '';
+  if (excludeAssetId !== null) {
+    values.push(excludeAssetId);
+    excludeCondition = `AND asset_id <> $${values.length}`;
+  }
+
   const result = await pool.query(
-    `INSERT INTO master_assets (category_id, ticker, asset_name, currency, current_price, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `SELECT asset_id
+     FROM master_assets
+     WHERE UPPER(ticker) = UPPER($1)
+       AND ${ownershipCondition}
+       ${excludeCondition}
+     LIMIT 1`,
+    values
+  );
+  return result.rows[0] || null;
+};
+
+const createAsset = async ({ categoryId, ticker, assetName, currency, currentPrice, isActive, createdBy }) => {
+  const result = await pool.query(
+    `INSERT INTO master_assets (category_id, ticker, asset_name, currency, current_price, is_active, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING asset_id`,
-    [categoryId, ticker.toUpperCase(), assetName, currency.toUpperCase(), currentPrice, isActive ?? true]
+    [categoryId, ticker.toUpperCase(), assetName, currency.toUpperCase(), currentPrice, isActive ?? true, createdBy]
   );
   return findAssetById(result.rows[0].asset_id);
 };
@@ -174,6 +209,7 @@ module.exports = {
   hasAssetsInCategory,
   findAllAssets,
   findAssetById,
+  findTickerConflict,
   createAsset,
   updateAsset,
   deleteAsset,

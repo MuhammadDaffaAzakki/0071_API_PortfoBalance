@@ -77,17 +77,40 @@ const deleteCategory = async (categoryId) => {
 
 // ==================== MASTER ASET ====================
 
-const getAssets = async ({ searchQuery, categoryId, currency }) => {
+const validateRole = (role, userId) => {
+  if (role !== 'ADMIN' && role !== 'INVESTOR') {
+    throw createHttpError(403, 'Akses ditolak. Hanya ADMIN atau INVESTOR yang dapat mengakses master aset.');
+  }
+  if (role === 'INVESTOR' && (userId === undefined || userId === null || userId === '')) {
+    throw createHttpError(403, 'Akses ditolak. Identitas investor tidak valid.');
+  }
+};
+
+const validateAssetOwnership = (asset, userId, role) => {
+  validateRole(role, userId);
+  if (role === 'ADMIN' && asset.created_by !== null) {
+    throw createHttpError(403, 'Administrator hanya dapat mengubah atau menghapus aset katalog global.');
+  }
+  if (role === 'INVESTOR' && asset.created_by !== userId) {
+    throw createHttpError(403, 'Investor tidak memiliki akses mengubah atau menghapus aset katalog global atau aset milik investor lain.');
+  }
+};
+
+const getAssets = async ({ searchQuery, categoryId, currency, userId, role }) => {
+  validateRole(role, userId);
   const parsedCategoryId = categoryId ? parseInt(categoryId, 10) : null;
   return await assetRepository.findAllAssets({
     searchQuery,
     categoryId: Number.isNaN(parsedCategoryId) ? null : parsedCategoryId,
-    currency
+    currency,
+    userId,
+    role
   });
 };
 
-const getAssetById = async (assetId) => {
-  const asset = await assetRepository.findAssetById(assetId);
+const getAssetById = async (assetId, { userId, role }) => {
+  validateRole(role, userId);
+  const asset = await assetRepository.findAssetById(assetId, { userId, role });
   if (!asset) {
     throw createHttpError(404, 'Data master aset tidak ditemukan.');
   }
@@ -126,8 +149,11 @@ const validateAssetInput = async ({ categoryId, ticker, assetName, currency, cur
     throw createHttpError(400, 'Mata uang aset harus IDR atau USD.');
   }
 
-  const parsedPrice = Number(currentPrice);
-  if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+  const parsedPrice =
+    currentPrice === undefined || currentPrice === null || String(currentPrice).trim() === ''
+      ? 0
+      : Number(currentPrice);
+  if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
     throw createHttpError(400, 'Harga pasar aset harus berupa angka tidak negatif.');
   }
 
@@ -141,35 +167,59 @@ const validateAssetInput = async ({ categoryId, ticker, assetName, currency, cur
 };
 
 const createAsset = async (payload) => {
+  validateRole(payload.role, payload.userId);
   const validated = await validateAssetInput(payload);
 
   try {
+    const duplicate = await assetRepository.findTickerConflict(
+      validated.ticker,
+      payload.userId,
+      payload.role
+    );
+    if (duplicate) {
+      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global atau aset milik Anda.');
+    }
+
     return await assetRepository.createAsset({
       ...validated,
-      isActive: payload.isActive !== undefined ? Boolean(payload.isActive) : true
+      isActive: payload.isActive !== undefined ? Boolean(payload.isActive) : true,
+      createdBy: payload.role === 'INVESTOR' ? payload.userId : null
     });
   } catch (err) {
+    if (err.statusCode) throw err;
     if (err.code === '23505') {
-      throw createHttpError(409, 'Kode ticker aset sudah terdaftar.');
+      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global atau aset milik Anda.');
     }
     throw err;
   }
 };
 
-const updateAsset = async (assetId, payload) => {
+const updateAsset = async (assetId, payload, { userId, role }) => {
   const existing = await assetRepository.findAssetById(assetId);
   if (!existing) {
     throw createHttpError(404, 'Data master aset tidak ditemukan.');
   }
+  validateAssetOwnership(existing, userId, role);
 
   const validated = await validateAssetInput(payload);
 
   try {
+    const duplicate = await assetRepository.findTickerConflict(
+      validated.ticker,
+      userId,
+      role,
+      assetId
+    );
+    if (duplicate) {
+      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global atau aset milik Anda.');
+    }
+
     return await assetRepository.updateAsset(assetId, {
       ...validated,
       isActive: payload.isActive !== undefined ? Boolean(payload.isActive) : existing.is_active
     });
   } catch (err) {
+    if (err.statusCode) throw err;
     if (err.code === '23505') {
       throw createHttpError(409, 'Kode ticker aset sudah digunakan aset lain.');
     }
@@ -177,11 +227,12 @@ const updateAsset = async (assetId, payload) => {
   }
 };
 
-const deleteAsset = async (assetId) => {
+const deleteAsset = async (assetId, { userId, role }) => {
   const existing = await assetRepository.findAssetById(assetId);
   if (!existing) {
     throw createHttpError(404, 'Data master aset tidak ditemukan.');
   }
+  validateAssetOwnership(existing, userId, role);
 
   const hasTransactions = await assetRepository.hasTransactionsForAsset(assetId);
   if (hasTransactions) {

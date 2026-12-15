@@ -43,13 +43,16 @@ const getPortfolioHoldings = async (userId) => {
     const totalBuyUnits = parseFloat(row.total_buy_units) || 0;
     const currentPrice = parseFloat(row.current_price) || 0;
     const avgBuyPrice = totalBuyUnits > 0 ? totalBuyCost / totalBuyUnits : 0;
-    const marketValue = totalUnits * currentPrice;
+    const hasMarketPrice = currentPrice > 0;
+    const valuationPrice = hasMarketPrice ? currentPrice : avgBuyPrice;
+    const marketValue = totalUnits * valuationPrice;
 
     return {
       ...row,
       total_units: totalUnits,
       average_buy_price: Number(avgBuyPrice.toFixed(2)),
-      market_value: Number(marketValue.toFixed(2))
+      market_value: Number(marketValue.toFixed(2)),
+      has_market_price: hasMarketPrice
     };
   });
 };
@@ -70,7 +73,10 @@ const validateAndPrepareTransaction = async (userId, payload, existingTx = null)
     throw createHttpError(404, 'Dompet sekuritas tidak ditemukan.');
   }
 
-  const asset = await assetRepository.findAssetById(assetId);
+  const asset = await assetRepository.findAssetById(assetId, {
+    userId,
+    role: 'INVESTOR'
+  });
   if (!asset) {
     throw createHttpError(404, 'Master aset tidak ditemukan.');
   }

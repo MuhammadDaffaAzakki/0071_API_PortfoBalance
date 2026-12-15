@@ -1,5 +1,7 @@
 const assetService = require('../services/assetService');
 
+const getUserIdFromReq = (req) => req.user.user_id || req.user.id;
+
 // ==================== KATEGORI ASET ====================
 
 const getCategories = async (req, res) => {
@@ -84,7 +86,9 @@ const getAssets = async (req, res) => {
     const assets = await assetService.getAssets({
       searchQuery: q,
       categoryId: category_id,
-      currency
+      currency,
+      userId: getUserIdFromReq(req),
+      role: req.user.role
     });
     return res.status(200).json({
       status: 'success',
@@ -102,7 +106,10 @@ const getAssets = async (req, res) => {
 const getAssetById = async (req, res) => {
   try {
     const assetId = parseInt(req.params.id, 10);
-    const asset = await assetService.getAssetById(assetId);
+    const asset = await assetService.getAssetById(assetId, {
+      userId: getUserIdFromReq(req),
+      role: req.user.role
+    });
     return res.status(200).json({
       status: 'success',
       message: 'Detail master aset berhasil dimuat.',
@@ -125,7 +132,9 @@ const createAsset = async (req, res) => {
       assetName: asset_name,
       currency,
       currentPrice: current_price,
-      isActive: is_active
+      isActive: is_active,
+      userId: getUserIdFromReq(req),
+      role: req.user.role
     });
     return res.status(201).json({
       status: 'success',
@@ -151,6 +160,9 @@ const updateAsset = async (req, res) => {
       currency,
       currentPrice: current_price,
       isActive: is_active
+    }, {
+      userId: getUserIdFromReq(req),
+      role: req.user.role
     });
     return res.status(200).json({
       status: 'success',
@@ -168,7 +180,10 @@ const updateAsset = async (req, res) => {
 const deleteAsset = async (req, res) => {
   try {
     const assetId = parseInt(req.params.id, 10);
-    await assetService.deleteAsset(assetId);
+    await assetService.deleteAsset(assetId, {
+      userId: getUserIdFromReq(req),
+      role: req.user.role
+    });
     return res.status(200).json({
       status: 'success',
       message: 'Master aset berhasil dihapus.'
