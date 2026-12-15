@@ -23,4 +23,14 @@ const verifyToken = (req, res, next) => {
   }
 };
 
-module.exports = { verifyToken };
+const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== 'ADMIN') {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Akses ditolak. Fitur ini hanya dapat diakses oleh Administrator.'
+    });
+  }
+  next();
+};
+
+module.exports = { verifyToken, requireAdmin };
