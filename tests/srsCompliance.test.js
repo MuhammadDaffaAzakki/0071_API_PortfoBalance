@@ -42,7 +42,42 @@ const transactionService = require('../services/transactionService');
 const transactionRepository = require('../repositories/transactionRepository');
 const rebalancingService = require('../services/rebalancingService');
 const watchlistService = require('../services/watchlistService');
+const assetRoutes = require('../routes/assetRoutes');
+const assetController = require('../controllers/assetController');
+const walletRoutes = require('../routes/walletRoutes');
+const transactionRoutes = require('../routes/transactionRoutes');
+const rebalancingRoutes = require('../routes/rebalancingRoutes');
+const watchlistRoutes = require('../routes/watchlistRoutes');
+const jwt = require('jsonwebtoken');
 const { requireInvestor, requireAdmin } = require('../middleware/authMiddleware');
+
+const invokeRoute = async (router, method, routePath, { user, params = {}, query = {}, body = {} } = {}) => {
+  const layer = router.stack.find(
+    (entry) => entry.route &&
+      entry.route.path === routePath &&
+      entry.route.methods[method.toLowerCase()]
+  );
+  assert.ok(layer, `Route ${method.toUpperCase()} ${routePath} harus terdaftar`);
+
+  const token = user ? jwt.sign(user, process.env.JWT_SECRET) : null;
+  const req = {
+    method: method.toUpperCase(),
+    path: routePath,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    params,
+    query,
+    body
+  };
+  const res = createMockRes();
+
+  const handlers = layer.route.stack.map((s) => s.handle);
+  for (const fn of handlers) {
+    let nextCalled = false;
+    await fn(req, res, () => { nextCalled = true; });
+    if (!nextCalled) break;
+  }
+  return res;
+};
 
 const createMockRes = () => {
   const headers = {};
@@ -302,8 +337,8 @@ test('master asset ticker uniqueness is global case-insensitive & currency chang
       assetName: 'BCA',
       currency: 'IDR',
       currentPrice: 10000,
-      userId: 7,
-      role: 'INVESTOR'
+      userId: 1,
+      role: 'ADMIN'
     }),
     (err) => err.statusCode === 409
   );
@@ -642,4 +677,198 @@ test('watchlist enforces target_buy_price > 0, notes <= 1000, and duplicate 409'
     watchlistService.addWatchlist(7, { asset_id: 10, target_buy_price: 9500 }),
     (err) => err.statusCode === 409
   );
+});
+
+// ==================== 7. SRS v1.0 STRICT RBAC MASTER DATA & PRIVACY ====================
+
+test('assetRoutes rejects INVESTOR with 403 on all write endpoints (POST/PUT/PATCH/DELETE)', async () => {
+  const investor = { user_id: 7, email: 'inv@example.com', role: 'INVESTOR' };
+  const writeCases = [
+    ['post', '/asset-categories', {}],
+    ['put', '/asset-categories/:id', { id: '1' }],
+    ['patch', '/asset-categories/:id', { id: '1' }],
+    ['delete', '/asset-categories/:id', { id: '1' }],
+    ['post', '/master-assets', {}],
+    ['put', '/master-assets/:id', { id: '1' }],
+    ['patch', '/master-assets/:id', { id: '1' }],
+    ['delete', '/master-assets/:id', { id: '1' }]
+  ];
+
+  for (const [method, routePath, params] of writeCases) {
+    const res = await invokeRoute(assetRoutes, method, routePath, {
+      user: investor,
+      params,
+      body: { category_id: 1, ticker: 'TEST', asset_name: 'Test', currency: 'IDR', current_price: 100 }
+    });
+    assert.equal(res.statusCode, 403, `${method.toUpperCase()} ${routePath} harus 403 untuk INVESTOR`);
+    assert.equal(res.body.status, 'error');
+    assert.match(res.body.message, /Administrator|Akses ditolak/i);
+  }
+});
+
+test('assetRoutes allows GET read endpoints for both ADMIN and INVESTOR and blocks unknown role', async () => {
+  dbHandler = async (sql) => {
+    if (sql.includes('FROM asset_categories')) {
+      return { rows: [{ category_id: 1, category_name: 'Saham' }] };
+    }
+    if (sql.includes('FROM master_assets a')) {
+      return { rows: [{ asset_id: 1, ticker: 'BBCA', asset_name: 'BCA', currency: 'IDR', created_by: null, is_active: true }] };
+    }
+    return { rows: [] };
+  };
+
+  for (const role of ['ADMIN', 'INVESTOR']) {
+    const user = { user_id: role === 'ADMIN' ? 1 : 7, email: `${role.toLowerCase()}@example.com`, role };
+    assert.equal((await invokeRoute(assetRoutes, 'get', '/asset-categories', { user })).statusCode, 200);
+    assert.equal((await invokeRoute(assetRoutes, 'get', '/asset-categories/:id', { user, params: { id: '1' } })).statusCode, 200);
+    assert.equal((await invokeRoute(assetRoutes, 'get', '/master-assets', { user })).statusCode, 200);
+    assert.equal((await invokeRoute(assetRoutes, 'get', '/master-assets/:id', { user, params: { id: '1' } })).statusCode, 200);
+  }
+
+  const unknownUser = { user_id: 99, email: 'x@example.com', role: 'GUEST' };
+  assert.equal((await invokeRoute(assetRoutes, 'get', '/master-assets', { user: unknownUser })).statusCode, 403);
+  assert.equal((await invokeRoute(assetRoutes, 'get', '/asset-categories', { user: unknownUser })).statusCode, 403);
+});
+
+test('assetService enforces ADMIN-only writes as defense-in-depth and sets created_by=null', async () => {
+  let capturedCreatedBy = 'UNSET';
+  dbHandler = async (sql, params) => {
+    if (sql.includes('FROM asset_categories') && sql.includes('WHERE category_id = $1')) {
+      return { rows: [{ category_id: 1, category_name: 'Saham' }] };
+    }
+    if (sql.includes('LOWER(BTRIM(ticker))')) {
+      return { rows: [] };
+    }
+    if (sql.startsWith('INSERT INTO master_assets')) {
+      capturedCreatedBy = params[6];
+      return { rows: [{ asset_id: 20 }] };
+    }
+    if (sql.includes('FROM master_assets a')) {
+      return { rows: [{ asset_id: 20, category_id: 1, ticker: 'ASII', asset_name: 'Astra', currency: 'IDR', created_by: null, is_active: true }] };
+    }
+    return { rows: [] };
+  };
+
+  await assert.rejects(
+    assetService.createAsset({ categoryId: 1, ticker: 'NEW', assetName: 'New', currency: 'IDR', currentPrice: 100, userId: 7, role: 'INVESTOR' }),
+    (err) => err.statusCode === 403
+  );
+  await assert.rejects(
+    assetService.updateAsset(20, { categoryId: 1, ticker: 'NEW', assetName: 'New', currency: 'IDR', currentPrice: 100 }, { userId: 7, role: 'INVESTOR' }),
+    (err) => err.statusCode === 403
+  );
+  await assert.rejects(
+    assetService.deleteAsset(20, { userId: 7, role: 'INVESTOR' }),
+    (err) => err.statusCode === 403
+  );
+  await assert.rejects(
+    assetService.createCategory({ categoryName: 'Baru', role: 'INVESTOR' }),
+    (err) => err.statusCode === 403
+  );
+  await assert.rejects(
+    assetService.updateCategory(1, { categoryName: 'Ubah', role: 'INVESTOR' }),
+    (err) => err.statusCode === 403
+  );
+  await assert.rejects(
+    assetService.deleteCategory(1, { role: 'INVESTOR' }),
+    (err) => err.statusCode === 403
+  );
+
+  // ADMIN create always stores created_by = null
+  const created = await assetService.createAsset({
+    categoryId: 1,
+    ticker: 'ASII',
+    assetName: 'Astra International',
+    currency: 'IDR',
+    currentPrice: 5000,
+    userId: 1,
+    role: 'ADMIN'
+  });
+  assert.equal(capturedCreatedBy, null);
+  assert.equal(created.created_by, null);
+});
+
+test('ADMIN can deactivate (PATCH is_active=false) an asset used in transactions, but cannot DELETE it', async () => {
+  let updatedActiveFlag = null;
+  const handleQuery = async (sql, params) => {
+    if (sql.includes('FROM asset_categories') && sql.includes('WHERE category_id = $1')) {
+      return { rows: [{ category_id: 1, category_name: 'Saham' }] };
+    }
+    if (sql.includes('FROM master_assets a') && sql.includes('WHERE a.asset_id = $1')) {
+      return {
+        rows: [{
+          asset_id: 10,
+          category_id: 1,
+          ticker: 'BBCA',
+          asset_name: 'BCA',
+          currency: 'IDR',
+          current_price: '10000.00',
+          created_by: null,
+          is_active: updatedActiveFlag === null ? true : updatedActiveFlag
+        }]
+      };
+    }
+    if (sql.includes('SELECT currency FROM master_assets WHERE asset_id = $1')) {
+      return { rows: [{ currency: 'IDR' }] };
+    }
+    if (sql.includes('LOWER(BTRIM(ticker))')) {
+      return { rows: [] };
+    }
+    if (sql.includes('FROM transactions WHERE asset_id = $1')) {
+      return { rows: [{ transaction_id: 1 }] };
+    }
+    if (sql.startsWith('UPDATE master_assets')) {
+      updatedActiveFlag = params[5];
+      return { rows: [] };
+    }
+    return { rows: [] };
+  };
+  dbHandler = handleQuery;
+  clientHandler = handleQuery;
+
+  const patchRes = await invokeRoute(assetRoutes, 'patch', '/master-assets/:id', {
+    user: { user_id: 1, email: 'admin@example.com', role: 'ADMIN' },
+    params: { id: '10' },
+    body: { is_active: false }
+  });
+  assert.equal(patchRes.statusCode, 200);
+  assert.equal(updatedActiveFlag, false);
+
+  await assert.rejects(
+    assetService.deleteAsset(10, { userId: 1, role: 'ADMIN' }),
+    (err) => err.statusCode === 409
+  );
+});
+
+test('all private routers mount verifyToken + requireInvestor middleware', () => {
+  for (const [name, router] of [
+    ['wallets', walletRoutes],
+    ['transactions', transactionRoutes],
+    ['rebalancing', rebalancingRoutes],
+    ['watchlists', watchlistRoutes]
+  ]) {
+    const middlewareNames = router.stack.filter((entry) => !entry.route).map((entry) => entry.handle.name);
+    assert.ok(middlewareNames.includes('verifyToken'), `${name} wajib memasang verifyToken`);
+    assert.ok(middlewareNames.includes('requireInvestor'), `${name} wajib memasang requireInvestor`);
+  }
+});
+
+test('500 error responses do not leak detail, stack trace, or raw DB errors', async () => {
+  dbHandler = async () => {
+    throw new Error('relation "secret_table" does not exist; password_hash leak');
+  };
+
+  const authRes = createMockRes();
+  await authController.getProfile({ user: { user_id: 1 } }, authRes);
+  assert.equal(authRes.statusCode, 500);
+  assert.equal(authRes.body.detail, undefined);
+  assert.equal(authRes.body.stack, undefined);
+  assert.equal(authRes.body.message.includes('secret_table'), false);
+
+  const assetRes = createMockRes();
+  await assetController.getCategories({ query: {} }, assetRes);
+  assert.equal(assetRes.statusCode, 500);
+  assert.equal(assetRes.body.detail, undefined);
+  assert.equal(assetRes.body.stack, undefined);
+  assert.equal(assetRes.body.message.includes('secret_table'), false);
 });

@@ -2,6 +2,14 @@ const transactionService = require('../services/transactionService');
 
 const getUserIdFromReq = (req) => req.user.user_id || req.user.id;
 
+const sendError = (res, err, fallbackMessage = 'Terjadi kesalahan pada server.') => {
+  const statusCode = err.statusCode || 500;
+  return res.status(statusCode).json({
+    status: 'error',
+    message: statusCode >= 500 ? fallbackMessage : (err.message || fallbackMessage)
+  });
+};
+
 const getTransactions = async (req, res) => {
   try {
     const userId = getUserIdFromReq(req);
@@ -20,10 +28,7 @@ const getTransactions = async (req, res) => {
       data: transactions
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Terjadi kesalahan pada server.'
-    });
+    return sendError(res, err);
   }
 };
 
@@ -38,10 +43,7 @@ const getHoldings = async (req, res) => {
       data: holdings
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Terjadi kesalahan pada server.'
-    });
+    return sendError(res, err);
   }
 };
 
@@ -56,10 +58,7 @@ const getTransactionById = async (req, res) => {
       data: transaction
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Terjadi kesalahan pada server.'
-    });
+    return sendError(res, err);
   }
 };
 
@@ -76,7 +75,7 @@ const createTransaction = async (req, res) => {
       total_amount,
       transaction_date,
       notes
-    } = req.body;
+    } = req.body && typeof req.body === 'object' ? req.body : {};
 
     const created = await transactionService.createTransaction(userId, {
       walletId: wallet_id,
@@ -96,10 +95,7 @@ const createTransaction = async (req, res) => {
       data: created
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Terjadi kesalahan pada server.'
-    });
+    return sendError(res, err);
   }
 };
 
@@ -136,10 +132,7 @@ const updateTransaction = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Terjadi kesalahan pada server.'
-    });
+    return sendError(res, err);
   }
 };
 
@@ -153,10 +146,7 @@ const deleteTransaction = async (req, res) => {
       message: 'Transaksi investasi berhasil dihapus dan saldo dompet disesuaikan.'
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Terjadi kesalahan pada server.'
-    });
+    return sendError(res, err);
   }
 };
 

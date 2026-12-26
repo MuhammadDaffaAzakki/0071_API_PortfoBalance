@@ -85,8 +85,7 @@ exports.register = async (req, res) => {
     }
     return res.status(500).json({
       status: 'error',
-      message: 'Terjadi kesalahan pada server.',
-      detail: error.message
+      message: 'Terjadi kesalahan pada server.'
     });
   }
 };
@@ -165,8 +164,7 @@ exports.login = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       status: 'error',
-      message: 'Terjadi kesalahan pada server.',
-      detail: error.message
+      message: 'Terjadi kesalahan pada server.'
     });
   }
 };
@@ -247,8 +245,7 @@ exports.logout = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       status: 'error',
-      message: 'Terjadi kesalahan saat logout.',
-      detail: error.message
+      message: 'Terjadi kesalahan saat logout.'
     });
   }
 };
@@ -275,8 +272,7 @@ exports.getProfile = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       status: 'error',
-      message: 'Terjadi kesalahan pada server.',
-      detail: error.message
+      message: 'Terjadi kesalahan pada server.'
     });
   }
 };

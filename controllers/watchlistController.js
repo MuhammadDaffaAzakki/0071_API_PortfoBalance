@@ -2,6 +2,14 @@ const watchlistService = require('../services/watchlistService');
 
 const getUserIdFromReq = (req) => req.user.user_id || req.user.id;
 
+const sendError = (res, err, fallbackMessage) => {
+  const statusCode = err.statusCode || 500;
+  return res.status(statusCode).json({
+    status: 'error',
+    message: statusCode >= 500 ? fallbackMessage : (err.message || fallbackMessage)
+  });
+};
+
 const getWatchlists = async (req, res) => {
   try {
     const userId = getUserIdFromReq(req);
@@ -13,10 +21,7 @@ const getWatchlists = async (req, res) => {
       data: items
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal memuat daftar watchlist.'
-    });
+    return sendError(res, err, 'Gagal memuat daftar watchlist.');
   }
 };
 
@@ -31,10 +36,7 @@ const addWatchlist = async (req, res) => {
       data: created
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal menambahkan aset ke watchlist.'
-    });
+    return sendError(res, err, 'Gagal menambahkan aset ke watchlist.');
   }
 };
 
@@ -49,10 +51,7 @@ const updateWatchlist = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal memperbarui item watchlist.'
-    });
+    return sendError(res, err, 'Gagal memperbarui item watchlist.');
   }
 };
 
@@ -66,10 +65,7 @@ const deleteWatchlist = async (req, res) => {
       message: 'Item watchlist berhasil dihapus.'
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal menghapus item watchlist.'
-    });
+    return sendError(res, err, 'Gagal menghapus item watchlist.');
   }
 };
 

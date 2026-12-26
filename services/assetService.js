@@ -25,7 +25,10 @@ const getCategoryById = async (categoryId) => {
   return category;
 };
 
-const createCategory = async ({ categoryName, description }) => {
+const createCategory = async ({ categoryName, description, role }) => {
+  if (role !== undefined && role !== 'ADMIN') {
+    throw createHttpError(403, 'Akses ditolak. Hanya Administrator yang dapat mengelola kategori aset.');
+  }
   const cleanName = typeof categoryName === 'string' ? categoryName.trim() : '';
   if (!cleanName) {
     throw createHttpError(400, 'Nama kategori aset wajib diisi.');
@@ -52,7 +55,10 @@ const createCategory = async ({ categoryName, description }) => {
   }
 };
 
-const updateCategory = async (categoryId, { categoryName, description }) => {
+const updateCategory = async (categoryId, { categoryName, description, role, isPartial = false }) => {
+  if (role !== undefined && role !== 'ADMIN') {
+    throw createHttpError(403, 'Akses ditolak. Hanya Administrator yang dapat mengelola kategori aset.');
+  }
   const parsedId = parsePositiveInt(categoryId);
   if (!parsedId) {
     throw createHttpError(400, 'ID kategori aset tidak valid.');
@@ -62,7 +68,10 @@ const updateCategory = async (categoryId, { categoryName, description }) => {
     throw createHttpError(404, 'Kategori aset tidak ditemukan.');
   }
 
-  const cleanName = typeof categoryName === 'string' ? categoryName.trim() : '';
+  const rawName = isPartial && categoryName === undefined ? existing.category_name : categoryName;
+  const rawDescription = isPartial && description === undefined ? existing.description : description;
+
+  const cleanName = typeof rawName === 'string' ? rawName.trim() : '';
   if (!cleanName) {
     throw createHttpError(400, 'Nama kategori aset wajib diisi.');
   }
@@ -78,7 +87,7 @@ const updateCategory = async (categoryId, { categoryName, description }) => {
   try {
     return await assetRepository.updateCategory(parsedId, {
       categoryName: cleanName,
-      description: description ? String(description).trim() : null
+      description: rawDescription ? String(rawDescription).trim() : null
     });
   } catch (err) {
     if (err.code === '23505') {
@@ -88,7 +97,10 @@ const updateCategory = async (categoryId, { categoryName, description }) => {
   }
 };
 
-const deleteCategory = async (categoryId) => {
+const deleteCategory = async (categoryId, { role } = {}) => {
+  if (role !== undefined && role !== 'ADMIN') {
+    throw createHttpError(403, 'Akses ditolak. Hanya Administrator yang dapat mengelola kategori aset.');
+  }
   const parsedId = parsePositiveInt(categoryId);
   if (!parsedId) {
     throw createHttpError(400, 'ID kategori aset tidak valid.');
@@ -128,13 +140,16 @@ const validateRole = (role, userId) => {
   }
 };
 
-const validateAssetOwnership = (asset, userId, role) => {
-  validateRole(role, userId);
-  if (role === 'ADMIN' && asset.created_by !== null) {
-    throw createHttpError(403, 'Administrator hanya dapat mengubah atau menghapus aset katalog global.');
+const validateAdminOnly = (role) => {
+  if (role !== 'ADMIN') {
+    throw createHttpError(403, 'Akses ditolak. Hanya Administrator yang dapat mengelola master instrumen aset.');
   }
-  if (role === 'INVESTOR' && asset.created_by !== userId) {
-    throw createHttpError(403, 'Investor tidak memiliki akses mengubah atau menghapus aset katalog global atau aset milik investor lain.');
+};
+
+const validateAssetOwnership = (asset, _userId, role) => {
+  validateAdminOnly(role);
+  if (asset.created_by !== null) {
+    throw createHttpError(403, 'Administrator hanya dapat mengubah atau menghapus aset katalog global.');
   }
 };
 
@@ -213,7 +228,7 @@ const validateAssetInput = async ({ categoryId, ticker, assetName, currency, cur
 };
 
 const createAsset = async (payload) => {
-  validateRole(payload.role, payload.userId);
+  validateAdminOnly(payload.role);
   if (payload.isActive !== undefined && typeof payload.isActive !== 'boolean') {
     throw createHttpError(400, 'is_active harus berupa nilai boolean.');
   }
@@ -226,24 +241,25 @@ const createAsset = async (payload) => {
       payload.role
     );
     if (duplicate) {
-      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global atau aset milik Anda.');
+      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global.');
     }
 
     return await assetRepository.createAsset({
       ...validated,
       isActive: payload.isActive !== undefined ? Boolean(payload.isActive) : true,
-      createdBy: payload.role === 'INVESTOR' ? payload.userId : null
+      createdBy: null
     });
   } catch (err) {
     if (err.statusCode) throw err;
     if (err.code === '23505') {
-      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global atau aset milik Anda.');
+      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global.');
     }
     throw err;
   }
 };
 
-const updateAsset = async (assetId, payload, { userId, role }) => {
+const updateAsset = async (assetId, payload, { userId, role, isPartial = false }) => {
+  validateAdminOnly(role);
   const parsedId = parsePositiveInt(assetId);
   if (!parsedId) {
     throw createHttpError(400, 'ID master aset tidak valid.');
@@ -257,7 +273,17 @@ const updateAsset = async (assetId, payload, { userId, role }) => {
     throw createHttpError(400, 'is_active harus berupa nilai boolean.');
   }
 
-  const validated = await validateAssetInput(payload);
+  const mergedPayload = isPartial
+    ? {
+        categoryId: payload.categoryId !== undefined ? payload.categoryId : existing.category_id,
+        ticker: payload.ticker !== undefined ? payload.ticker : existing.ticker,
+        assetName: payload.assetName !== undefined ? payload.assetName : existing.asset_name,
+        currency: payload.currency !== undefined ? payload.currency : existing.currency,
+        currentPrice: payload.currentPrice !== undefined ? payload.currentPrice : existing.current_price
+      }
+    : payload;
+
+  const validated = await validateAssetInput(mergedPayload);
   if (String(existing.currency).toUpperCase() !== validated.currency &&
       await assetRepository.hasTransactionsForAsset(parsedId)) {
     throw createHttpError(409, 'Mata uang aset tidak dapat diubah karena sudah digunakan dalam transaksi.');
@@ -271,7 +297,7 @@ const updateAsset = async (assetId, payload, { userId, role }) => {
       parsedId
     );
     if (duplicate) {
-      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global atau aset milik Anda.');
+      throw createHttpError(409, 'Kode ticker sudah terdaftar pada katalog global.');
     }
 
     const updated = await assetRepository.updateAsset(parsedId, {
@@ -292,6 +318,7 @@ const updateAsset = async (assetId, payload, { userId, role }) => {
 };
 
 const deleteAsset = async (assetId, { userId, role }) => {
+  validateAdminOnly(role);
   const parsedId = parsePositiveInt(assetId);
   if (!parsedId) {
     throw createHttpError(400, 'ID master aset tidak valid.');

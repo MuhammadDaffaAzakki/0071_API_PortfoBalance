@@ -2,6 +2,14 @@ const rebalancingService = require('../services/rebalancingService');
 
 const getUserIdFromReq = (req) => req.user.user_id || req.user.id;
 
+const sendError = (res, err, fallbackMessage) => {
+  const statusCode = err.statusCode || 500;
+  return res.status(statusCode).json({
+    status: 'error',
+    message: statusCode >= 500 ? fallbackMessage : (err.message || fallbackMessage)
+  });
+};
+
 const getExchangeRate = async (req, res) => {
   try {
     const rate = await rebalancingService.getExchangeRate();
@@ -14,10 +22,7 @@ const getExchangeRate = async (req, res) => {
       data: rate
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal memuat kurs mata uang.'
-    });
+    return sendError(res, err, 'Gagal memuat kurs mata uang.');
   }
 };
 
@@ -32,17 +37,14 @@ const getTargets = async (req, res) => {
       data: targets
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal memuat daftar target alokasi.'
-    });
+    return sendError(res, err, 'Gagal memuat daftar target alokasi.');
   }
 };
 
 const updateTargets = async (req, res) => {
   try {
     const userId = getUserIdFromReq(req);
-    const { targets } = req.body || {};
+    const { targets } = req.body && typeof req.body === 'object' ? req.body : {};
 
     const updated = await rebalancingService.saveAllocationTargets(userId, targets);
 
@@ -52,10 +54,7 @@ const updateTargets = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal menyimpan target alokasi.'
-    });
+    return sendError(res, err, 'Gagal menyimpan target alokasi.');
   }
 };
 
@@ -70,10 +69,7 @@ const getSummary = async (req, res) => {
       data: summary
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      status: 'error',
-      message: err.message || 'Gagal menghitung ringkasan rebalancing portofolio.'
-    });
+    return sendError(res, err, 'Gagal menghitung ringkasan rebalancing portofolio.');
   }
 };
 

@@ -1,5 +1,13 @@
 const walletService = require('../services/walletService');
 
+const sendError = (res, error, fallbackMessage) => {
+  const statusCode = error.statusCode || 500;
+  return res.status(statusCode).json({
+    status: 'error',
+    message: statusCode >= 500 ? fallbackMessage : (error.message || fallbackMessage)
+  });
+};
+
 // GET /api/wallets?q=&currency=
 exports.getAllWallets = async (req, res) => {
   try {
@@ -14,10 +22,7 @@ exports.getAllWallets = async (req, res) => {
       data: wallets
     });
   } catch (error) {
-    return res.status(error.statusCode || 500).json({
-      status: 'error',
-      message: error.message || 'Gagal memuat daftar dompet sekuritas.'
-    });
+    return sendError(res, error, 'Gagal memuat daftar dompet sekuritas.');
   }
 };
 
@@ -30,10 +35,7 @@ exports.getWalletById = async (req, res) => {
       data: wallet
     });
   } catch (error) {
-    return res.status(error.statusCode || 500).json({
-      status: 'error',
-      message: error.message || 'Gagal mengambil detail dompet.'
-    });
+    return sendError(res, error, 'Gagal mengambil detail dompet.');
   }
 };
 
@@ -47,10 +49,7 @@ exports.createWallet = async (req, res) => {
       data: newWallet
     });
   } catch (error) {
-    return res.status(error.statusCode || 500).json({
-      status: 'error',
-      message: error.message || 'Gagal menambahkan dompet sekuritas.'
-    });
+    return sendError(res, error, 'Gagal menambahkan dompet sekuritas.');
   }
 };
 
@@ -68,10 +67,7 @@ exports.updateWallet = async (req, res) => {
       data: updatedWallet
     });
   } catch (error) {
-    return res.status(error.statusCode || 500).json({
-      status: 'error',
-      message: error.message || 'Gagal memperbarui data dompet.'
-    });
+    return sendError(res, error, 'Gagal memperbarui data dompet.');
   }
 };
 
@@ -84,9 +80,6 @@ exports.deleteWallet = async (req, res) => {
       message: 'Dompet sekuritas berhasil dihapus.'
     });
   } catch (error) {
-    return res.status(error.statusCode || 500).json({
-      status: 'error',
-      message: error.message || 'Gagal menghapus dompet sekuritas.'
-    });
+    return sendError(res, error, 'Gagal menghapus dompet sekuritas.');
   }
 };

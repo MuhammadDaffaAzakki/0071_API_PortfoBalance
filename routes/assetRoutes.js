@@ -13,18 +13,20 @@ const requireAdminOrInvestor = (req, res, next) => {
   next();
 };
 
-// Endpoint Kategori Aset (Semua pengguna login bisa baca; hanya ADMIN yang bisa kelola)
+// Endpoint Kategori Aset (Baca: ADMIN & INVESTOR; Tulis: khusus ADMIN)
 router.get('/asset-categories', verifyToken, requireAdminOrInvestor, assetController.getCategories);
 router.get('/asset-categories/:id', verifyToken, requireAdminOrInvestor, assetController.getCategoryById);
 router.post('/asset-categories', verifyToken, requireAdmin, assetController.createCategory);
 router.put('/asset-categories/:id', verifyToken, requireAdmin, assetController.updateCategory);
+router.patch('/asset-categories/:id', verifyToken, requireAdmin, assetController.patchCategory);
 router.delete('/asset-categories/:id', verifyToken, requireAdmin, assetController.deleteCategory);
 
-// Endpoint Master Aset (ADMIN dan INVESTOR dapat mengelola aset sesuai kepemilikannya)
-router.get('/master-assets', verifyToken, assetController.getAssets);
-router.get('/master-assets/:id', verifyToken, assetController.getAssetById);
-router.post('/master-assets', verifyToken, requireAdminOrInvestor, assetController.createAsset);
-router.put('/master-assets/:id', verifyToken, requireAdminOrInvestor, assetController.updateAsset);
-router.delete('/master-assets/:id', verifyToken, requireAdminOrInvestor, assetController.deleteAsset);
+// Endpoint Master Aset (Baca: ADMIN & INVESTOR; Tulis: khusus ADMIN)
+router.get('/master-assets', verifyToken, requireAdminOrInvestor, assetController.getAssets);
+router.get('/master-assets/:id', verifyToken, requireAdminOrInvestor, assetController.getAssetById);
+router.post('/master-assets', verifyToken, requireAdmin, assetController.createAsset);
+router.put('/master-assets/:id', verifyToken, requireAdmin, assetController.updateAsset);
+router.patch('/master-assets/:id', verifyToken, requireAdmin, assetController.patchAsset);
+router.delete('/master-assets/:id', verifyToken, requireAdmin, assetController.deleteAsset);
 
 module.exports = router;
