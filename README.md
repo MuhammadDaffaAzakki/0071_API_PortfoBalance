@@ -131,3 +131,8 @@ Berikut adalah linimasa pengembangan backend **PortfoBalance** berdasarkan riway
 
 ### 🗓️ Minggu 6 — Pertemuan 14 (23 Desember 2026)
 - **Rebalancing Engine, Kurs Frankfurter API & Watchlist** ( `d50a606` ): Penambahan skrip `database/migration_week6.sql` untuk tabel `allocation_targets` dan `watchlists`, *service* kurs `USD` ke `IDR` *real-time* dari Frankfurter API (`services/exchangeRateService.js`, *cache* 1 jam & *fallback* `16000`), modul lengkap Target Alokasi & Rebalancing (`/api/rebalancing` dengan kalkulasi aksi `BELI` / `JUAL` / `TAHAN`), modul Watchlist Aset (`/api/watchlists` dengan validasi kepemilikan & pencegahan duplikat `409`), serta registrasi rute pada `index.js` yang telah lolos *syntax check* dan *smoke test* logika.
+
+### 🗓️ Minggu 7 — Audit Kepatuhan SRS v1.0 & Penguatan Keamanan (1 Januari 2027)
+- **Indeks Unik, RBAC & Validasi Transaksi Atomik** ( `6f89a0e` ): Penyelarasan keunikan *case-insensitive* + trim (`LOWER(BTRIM(...))`), isolasi data per pengguna, serta validasi transaksi atomik (`BUY`/`SELL`/`DIVIDEND`, cek mata uang, aset aktif, dan tanggal WIB).
+- **Pembatasan Tulis Master Aset Khusus Admin** ( `0a89776` ): Pengetatan RBAC pada master aset/kategori agar operasi tulis hanya untuk `ADMIN` serta penyelarasan integritas data SRS.
+- **Global JSON Error Handler & Verifikasi Test Suite** ( `53beeaf` ): Penambahan *middleware* error handler JSON global di `index.js` (mencegah kebocoran HTML/stack trace saat *malformed JSON* atau error tak terduga) dan verifikasi **29/29 unit test** lulus (`npm test`).
