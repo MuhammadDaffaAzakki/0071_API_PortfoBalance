@@ -30,6 +30,24 @@ app.use('/api/transactions', transactionRoutes);
 app.use('/api/rebalancing', rebalancingRoutes);
 app.use('/api/watchlists', watchlistRoutes);
 
+// Error handler global agar malformed JSON / error tak terduga tidak membocorkan stack trace HTML
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Format JSON pada body request tidak valid.'
+    });
+  }
+  const statusCode = err && Number.isInteger(err.statusCode) ? err.statusCode : 500;
+  return res.status(statusCode).json({
+    status: 'error',
+    message: statusCode >= 500 ? 'Terjadi kesalahan pada server.' : (err.message || 'Permintaan tidak dapat diproses.')
+  });
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server berjalan di http://localhost:${PORT}`);
   pool.query('SELECT NOW()', (err) => {
